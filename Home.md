@@ -27,6 +27,7 @@ Needed modules:
 ```nginx
 perl_require URI.pm;
 perl_require URI/QueryParam.pm;
+perl_require URI/Escape.pm;
 perl_require Digest/MD5.pm;
 perl_require Cache/Memcached.pm;
 perl_require File/Basename.pm;
@@ -47,12 +48,12 @@ sub {
     }   
 
     my $requested_uri = URI->new($r->uri);
-    my $requested_path = $requested_uri->path;
+    my $requested_path = URI::Escape::uri_unescape($requested_uri->path);
 
     my $uri = URI->new($referer);
     my $md5 = $uri->query_param("md5");
     my $expires = $uri->query_param("expires");
-    my $path = $uri->path;
+    my $path = URI::Escape::uri_unescape($uri->path);
 
     # check that requested file is in the same dir as Referer
     my ($f_name, $base_dir, $suffix) = File::Basename::fileparse($path);
@@ -66,8 +67,9 @@ sub {
     my $memd = new Cache::Memcached {
         "servers" => ["127.0.0.1:11211"],
         "debug" => 0,
-    };  
-    my $file_secret_salt = $memd->get("filesalt_$path");
+    };
+    my $pathhash = Digest::MD5::md5_hex($path);
+    my $file_secret_salt = $memd->get("filesalt_$pathhash");
     if(!$secret_salt) {
         return ""; 
     }   
@@ -96,13 +98,14 @@ sub {
     }
 
     my $uri = URI->new($r->uri);
-    my $path = $uri->path;
+    my $path = URI::Escape::uri_unescape($uri->path);
 
     my $memd = new Cache::Memcached {
         "servers" => ["127.0.0.1:11211"],
         "debug" => 0,
     };
-    my $secret_salt = $memd->get("filesalt_$path");
+    my $pathhash = Digest::MD5::md5_hex($path);
+    my $secret_salt = $memd->get("filesalt_$pathhash");
     if(!$secret_salt) {
         $secret_salt = "";
     }
